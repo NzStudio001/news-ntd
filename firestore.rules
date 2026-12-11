@@ -1,15 +1,22 @@
 rules_version = '2';
 // NEWS NTD — who can read and write the dashboard data.
-// The owner is fixed here. Everyone else is listed in the document ntd/access:
+// The owner (username "nazrin") is fixed here. Everyone else is listed in the
+// document ntd/access by login email, e.g. "ali@newsntd.local":
 //   editors: [emails]  -> can view and edit
 //   viewers: [emails]  -> can only view
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Google accounts with a verified email, or username accounts
+    // (<username>@newsntd.local, created by the owner in the Firebase console).
     function signedIn() {
-      return request.auth != null && request.auth.token.email_verified == true;
+      return request.auth != null && request.auth.token.email != null && (
+        request.auth.token.email_verified == true ||
+        (request.auth.token.firebase.sign_in_provider == 'password'
+          && request.auth.token.email.matches('^[a-z0-9._-]+@newsntd[.]local$')));
     }
     function owner() {
-      return signedIn() && request.auth.token.email == 'nazrinnordinj222@gmail.com';
+      return signedIn() && (request.auth.token.email == 'nazrin@newsntd.local'
+        || request.auth.token.email == 'nazrinnordinj222@gmail.com');
     }
     function access() {
       return get(/databases/$(database)/documents/ntd/access).data;

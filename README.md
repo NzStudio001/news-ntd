@@ -9,10 +9,17 @@ Firebase for sign-in, data and photos.
 - `firestore.rules`, `storage.rules` - who may view and edit (deploy with `firebase deploy --only firestore:rules,storage`)
 
 ## Access
-Only signed-in Google accounts on the access list can open the dashboard.
-The owner is set in `firebase-config.js` and both rules files. Other people are
-added in the Firebase console, Firestore, document `ntd/access`:
-`editors` (view and edit) and `viewers` (view only), each a list of emails.
+People sign in with a username and password. Each username is a Firebase
+email/password account named `<username>@newsntd.local`.
+
+To add someone:
+1. Firebase console > Authentication > Users > Add user: email `<username>@newsntd.local`, and a password.
+2. Firestore > `ntd/access`: add that same email to `editors` (view and edit) or `viewers` (view only).
+
+Always create the account (step 1) before adding it to the list (step 2).
+The owner (`nazrin`) is set in `firebase-config.js` and both rules files.
+To change a password: Authentication > Users > the account's menu > Reset password is for real
+emails only, so instead delete the user and add it again with a new password.
 
 ## Data
 - Firestore `ntd/data` - the whole dashboard as one JSON text (`json` field)

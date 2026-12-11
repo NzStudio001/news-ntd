@@ -10,7 +10,7 @@
    Photos are referenced in the data as /_blob/<id>, as before; this file
    swaps those for Firebase Storage links when they are shown or fetched.
    ===================================================================== */
-import { firebaseConfig, OWNER_EMAIL, SDK } from './firebase-config.js';
+import { firebaseConfig, LOGIN_DOMAIN, OWNER_USERNAME, OWNER_EMAIL, SDK } from './firebase-config.js';
 
 const [{ initializeApp }, A, F, S] = await Promise.all([
   import(SDK + 'firebase-app.js'),
@@ -49,10 +49,19 @@ gateCss.textContent = `
 #ntdGate .row{display:flex;gap:.6rem;justify-content:center;flex-wrap:wrap;margin-top:1.4rem}
 #ntdGate button{font:inherit;font-weight:600;border:0;border-radius:.7rem;padding:.7rem 1.2rem;cursor:pointer;background:#6D28D9;color:#fff}
 #ntdGate button.alt{background:#EDE7FB;color:#2E1065}
+#ntdGate .fld{display:block;text-align:left;margin-top:1rem}
+#ntdGate .fld span{display:block;font-size:.8rem;font-weight:600;color:#2E1065;margin-bottom:.3rem}
+#ntdGate .fld input{width:100%;box-sizing:border-box;font:inherit;font-size:.95rem;color:#241447;border:1px solid #E0D8F3;
+  border-radius:.6rem;padding:.65rem .8rem;background:#F7F4FE;outline:none}
+#ntdGate .fld input:focus{border-color:#8B5CF6;background:#fff;box-shadow:0 0 0 3px #EDE7FB}
+#ntdGate .err{color:#C62828;font-weight:600;font-size:.85rem;min-height:1.2em;margin-top:.8rem}
+#ntdGate form .row{margin-top:.6rem}
+#ntdGate form button{width:100%}
+#ntdGate button:disabled{opacity:.6;cursor:default}
 #ntdGate .spin{width:2rem;height:2rem;border:.25rem solid #EDE7FB;border-top-color:#6D28D9;border-radius:50%;
   margin:1.2rem auto 0;animation:ntdspin 1s linear infinite}
 @keyframes ntdspin{to{transform:rotate(360deg)}}
-#ntdAcct{position:fixed;left:.8rem;bottom:.8rem;z-index:9999;display:flex;align-items:center;gap:.5rem;
+#ntdAcct{position:fixed;right:.8rem;bottom:.8rem;z-index:9999;display:flex;align-items:center;gap:.5rem;
   background:#fff;border:1px solid #E0D8F3;border-radius:2rem;padding:.3rem .4rem .3rem .8rem;
   font:12px Poppins,-apple-system,sans-serif;color:#6B5C8E;box-shadow:0 .35rem 1.3rem rgba(109,40,217,.10)}
 #ntdAcct button{font:inherit;font-weight:600;border:0;border-radius:2rem;padding:.25rem .7rem;cursor:pointer;background:#EDE7FB;color:#2E1065}
@@ -85,28 +94,56 @@ function showGate(body, buttons = []) {
 }
 function busy(msg) { showGate(`<p>${esc(msg)}</p><div class="spin"></div>`); }
 
-async function signIn() {
-  const provider = new A.GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
-  try {
-    await A.signInWithPopup(auth, provider);
-  } catch (e) {
-    if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) {
-      await A.signInWithRedirect(auth, provider);
-    } else if (e && e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') {
-      showSignIn('Sign-in failed: ' + (e.code || e.message));
-    }
-  }
+/* Usernames are email/password accounts named <username>@LOGIN_DOMAIN */
+function toEmail(username) {
+  const u = String(username || '').trim().toLowerCase();
+  return u.includes('@') ? u : u + '@' + LOGIN_DOMAIN;
+}
+function displayName(email) {
+  const suffix = '@' + LOGIN_DOMAIN;
+  return email.endsWith(suffix) ? email.slice(0, -suffix.length) : email;
+}
+function signInError(code) {
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found' || code === 'auth/invalid-email')
+    return 'Wrong username or password.';
+  if (code === 'auth/too-many-requests') return 'Too many attempts. Please wait a few minutes and try again.';
+  if (code === 'auth/user-disabled') return 'This account has been disabled.';
+  if (code === 'auth/network-request-failed') return 'No internet connection. Please try again.';
+  return 'Sign-in failed (' + code + ').';
 }
 function signOut() { A.signOut(auth).then(() => location.reload()); }
 
 function showSignIn(note) {
-  showGate(`<p>Sign in with your Google account to view the dashboard.</p>${note ? `<p><b>${esc(note)}</b></p>` : ''}`,
-    [['Sign in with Google', signIn]]);
+  gate.hidden = false;
+  gate.innerHTML = `<form class="card" novalidate>
+    <h1>NEWS NTD</h1>
+    <p>Sign in to view the dashboard.</p>
+    <label class="fld"><span>Username</span>
+      <input name="u" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    <label class="fld"><span>Password</span>
+      <input name="p" type="password" autocomplete="current-password" required></label>
+    <p class="err" role="alert">${note ? esc(note) : ''}</p>
+    <div class="row"><button type="submit">Sign in</button></div>
+  </form>`;
+  const form = gate.querySelector('form'), err = gate.querySelector('.err'), btn = form.querySelector('button');
+  form.u.focus();
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const u = form.u.value.trim(), p = form.p.value;
+    if (!u || !p) { err.textContent = 'Enter your username and password.'; return; }
+    btn.disabled = true; btn.textContent = 'Signing in…'; err.textContent = '';
+    try {
+      await A.signInWithEmailAndPassword(auth, toEmail(u), p);
+    } catch (ex) {
+      err.textContent = signInError(ex && ex.code);
+      btn.disabled = false; btn.textContent = 'Sign in';
+      form.p.select();
+    }
+  });
 }
 function showDenied(email) {
-  showGate(`<p>The Google account <b>${esc(email)}</b> does not have access to this dashboard.</p>
-    <p>Ask the owner to add this email to the access list.</p>`,
+  showGate(`<p>The account <b>${esc(displayName(email))}</b> does not have access to this dashboard.</p>
+    <p>Ask the owner to add it to the access list.</p>`,
     [['Use another account', signOut]]);
 }
 function showError(e) {
@@ -279,7 +316,7 @@ function installClaude() {
 function accountChip() {
   const c = document.createElement('div');
   c.id = 'ntdAcct';
-  c.innerHTML = `<span>${esc(userEmail)}${isEditor ? '' : ' · view only'}</span>`;
+  c.innerHTML = `<span>${esc(displayName(userEmail))}${isEditor ? '' : ' · view only'}</span>`;
   const b = document.createElement('button');
   b.textContent = 'Sign out';
   b.addEventListener('click', signOut);
@@ -312,7 +349,7 @@ async function boot(user) {
     if (e && e.code === 'permission-denied') return showDenied(userEmail);
     throw e;
   }
-  isEditor = userEmail === OWNER_EMAIL.toLowerCase();
+  isEditor = userEmail === OWNER_EMAIL.toLowerCase() || userEmail === toEmail(OWNER_USERNAME);
   if (!isEditor) {
     try {
       const a = await F.getDoc(ACCESS_REF);
@@ -321,7 +358,7 @@ async function boot(user) {
     } catch (e) { isEditor = false; }
   }
   if (!snap.exists()) {
-    return showGate(`<p>Signed in as <b>${esc(userEmail)}</b>, but there is no dashboard data in Firebase yet.</p>
+    return showGate(`<p>Signed in as <b>${esc(displayName(userEmail))}</b>, but there is no dashboard data in Firebase yet.</p>
       <p>The owner needs to run the one-time import first.</p>`, [['Reload', () => location.reload()], ['Sign out', signOut, true]]);
   }
   const json = String(snap.data().json || '{}');
@@ -345,7 +382,6 @@ async function boot(user) {
 }
 
 busy('Checking sign-in…');
-A.getRedirectResult(auth).catch(e => showSignIn('Sign-in failed: ' + (e.code || e.message)));
 A.onAuthStateChanged(auth, user => {
   if (started) { if (!user) location.reload(); return; }
   if (!user) return showSignIn();
