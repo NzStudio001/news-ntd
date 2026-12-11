@@ -1,0 +1,44 @@
+rules_version = '2';
+// NEWS NTD — who can read and write the dashboard data.
+// The owner is fixed here. Everyone else is listed in the document ntd/access:
+//   editors: [emails]  -> can view and edit
+//   viewers: [emails]  -> can only view
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function owner() {
+      return signedIn() && request.auth.token.email == 'nazrinnordinj222@gmail.com';
+    }
+    function access() {
+      return get(/databases/$(database)/documents/ntd/access).data;
+    }
+    function hasAccess() {
+      return exists(/databases/$(database)/documents/ntd/access);
+    }
+    function editor() {
+      return owner() || (signedIn() && hasAccess() && request.auth.token.email in access().get('editors', []));
+    }
+    function viewer() {
+      return editor() || (signedIn() && hasAccess() && request.auth.token.email in access().get('viewers', []));
+    }
+
+    match /ntd/data {
+      allow read: if viewer();
+      allow write: if editor();
+    }
+    match /ntd/access {
+      allow read: if viewer();
+      allow write: if owner();
+    }
+    // earlier versions, kept on every save
+    match /history/{id} {
+      allow read, create: if editor();
+      allow update, delete: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

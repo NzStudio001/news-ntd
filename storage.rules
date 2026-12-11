@@ -1,0 +1,32 @@
+rules_version = '2';
+// NEWS NTD — photos. Same people as firestore.rules (owner + ntd/access list).
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function owner() {
+      return signedIn() && request.auth.token.email == 'nazrinnordinj222@gmail.com';
+    }
+    function access() {
+      return firestore.get(/databases/(default)/documents/ntd/access).data;
+    }
+    function editor() {
+      return owner() || (signedIn() && request.auth.token.email in access().get('editors', []));
+    }
+    function viewer() {
+      return editor() || (signedIn() && request.auth.token.email in access().get('viewers', []));
+    }
+
+    match /images/{file} {
+      allow read: if viewer();
+      allow create, update: if editor()
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if false;
+    }
+    match /{all=**} {
+      allow read, write: if false;
+    }
+  }
+}
